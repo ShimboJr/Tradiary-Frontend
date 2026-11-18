@@ -447,7 +447,7 @@ const LandingPage = () => {
               <div className="h-2.5 w-2.5 rounded-full bg-[var(--loss)]" />
               <div className="h-2.5 w-2.5 rounded-full bg-[var(--warning)]" />
               <div className="h-2.5 w-2.5 rounded-full bg-[var(--gain)]" />
-              <span className="ml-3 text-xs text-[var(--text-muted)]">tradiary.app/app/dashboard</span>
+              <span className="ml-3 text-xs text-[var(--text-muted)]">tradiary.xyz/app/dashboard</span>
             </div>
 
             {/* Mock dashboard content */}
