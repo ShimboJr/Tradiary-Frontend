@@ -31,7 +31,15 @@ import { fetchAccounts, selectAccounts } from '@/features/accounts/accountsSlice
 import { fetchStrategies, selectStrategies } from '@/features/strategies/strategiesSlice';
 import { selectCurrentUser } from '@/features/auth/authSlice';
 import { selectTheme } from '@/features/ui/uiSlice';
+import { toastSuccess, toastError } from '@/features/ui/toastSlice';
+import { apiSyncExcursions } from '@/api/analytics';
 import { formatCurrency, formatPnL } from '@/utils/format';
+import {
+  TradiaryScoreCard,
+  RollingTrendCard,
+  DayHourHeatmapCard,
+  TradeEfficiencyCard,
+} from '@/components/analytics/Phase2Widgets';
 
 // ─── Theme-aware chart colors ─────────────────────────────────────────────────
 
@@ -57,6 +65,7 @@ const fmtN = (n, d = 2) =>
   n == null ? '—' : new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
 
 const fmtPct = (n) => (n == null ? '—' : `${fmtN(n, 1)}%`);
+const fmtSignedPct = (n) => (n == null ? '—' : `${n > 0 ? '+' : ''}${fmtN(n, 2)}%`);
 const today  = () => format(new Date(), 'yyyy-MM-dd');
 
 function fmtDuration(minutes) {
@@ -552,6 +561,7 @@ function generateInsights(data, currency) {
     winRate, averageWin, averageLoss, profitFactor, currentStreak,
     pnlByDayOfWeek, expectancy, rCount, dollarExpectancy, totalTrades,
     mistakeImpact, nthTradeOfDay, holdTimeStats, longVsShort, pnlBySession, feeStats,
+    excursionStats,
   } = data;
 
   // 1. Mistake cost (highest actionable signal)
@@ -664,6 +674,21 @@ function generateInsights(data, currency) {
     });
   }
 
+  // 8b. MFE / MAE trade efficiency insights
+  if (excursionStats?.computedCount >= 3) {
+    if (excursionStats.winnersTurnedLosers >= 2) {
+      ins.push({
+        type: 'warn',
+        text: `${excursionStats.winnersTurnedLosers} losing trades were significantly in profit before turning red — consider moving stops to breakeven earlier.`,
+      });
+    } else if (excursionStats.avgMfeCapturePct != null && excursionStats.avgMfeCapturePct < 55) {
+      ins.push({
+        type: 'info',
+        text: `You capture ${excursionStats.avgMfeCapturePct}% of peak favorable excursion on winners (${formatCurrency(excursionStats.totalLeftOnTable, currency)} left on the table).`,
+      });
+    }
+  }
+
   // 9. Win rate & streaks
   if (winRate >= 55 && totalTrades >= 5) {
     ins.push({ type: 'good', text: `Solid win rate of ${fmtPct(winRate)} across ${totalTrades} trades.` });
@@ -724,6 +749,8 @@ export default function DashboardPage() {
   const [customTo, setCustomTo]         = useState('');
   const [breakdownTab, setBreakdownTab] = useState('symbol');
   const [showMistakeFree, setShowMistakeFree] = useState(true);
+  const [displayUnit, setDisplayUnit]   = useState('currency'); // 'currency' | 'percent'
+  const [syncingExcursions, setSyncingExcursions] = useState(false);
 
   // ── Comparison mode ─────────────────────────────────────────────────────────
   const [compareMode, setCompareMode] = useState(false);
@@ -783,7 +810,30 @@ export default function DashboardPage() {
   const insights  = useMemo(() => generateInsights(data, currency), [data, currency]);
 
   const hasMistakes = (data?.mistakeImpact?.mistakeTradeCount || 0) > 0;
+  const hasBalance  = Boolean(data?.accountBasis?.hasBalance);
+  const usePct      = displayUnit === 'percent' && hasBalance;
   const isComparingCurves = Boolean(compareMode && compData?.equityCurve?.length);
+
+  // Reset to currency if user switches to an account without starting balance
+  useEffect(() => {
+    if (displayUnit === 'percent' && data && !data.accountBasis?.hasBalance) {
+      setDisplayUnit('currency');
+    }
+  }, [displayUnit, data]);
+
+  const handleSyncExcursions = async (retryUnavailable = false) => {
+    setSyncingExcursions(true);
+    try {
+      const res = await apiSyncExcursions({ ...filterParams, retryUnavailable });
+      const msg = res.data?.message || 'MFE/MAE analysis complete.';
+      dispatch(toastSuccess(msg));
+      dispatch(fetchAnalytics(filterParams));
+    } catch (err) {
+      dispatch(toastError(err.response?.data?.error?.message || 'Failed to analyze MFE/MAE.'));
+    } finally {
+      setSyncingExcursions(false);
+    }
+  };
 
   // Equity curve data: align by Trade # when comparing two periods so different date ranges overlay cleanly!
   const equityData = useMemo(() => {
@@ -802,7 +852,10 @@ export default function DashboardPage() {
         compDate:       comp[i]?.date ?? null,
         cumulativePnl:  curr[i]?.cumulativePnl ?? null,
         mistakeFreePnl: curr[i]?.mistakeFreePnl ?? null,
+        cumulativePct:  curr[i]?.cumulativePct ?? null,
+        mistakeFreePct: curr[i]?.mistakeFreePct ?? null,
         compPnl:        comp[i]?.cumulativePnl ?? null,
+        compPct:        comp[i]?.cumulativePct ?? null,
       });
     }
     return merged;
@@ -844,10 +897,26 @@ export default function DashboardPage() {
 
     return [
       {
-        label: 'Net P&L',
-        value: data ? formatPnL(data.netPnl, currency) : '—',
-        subValue: data && data.totalFees > 0 ? `Gross ${formatPnL(data.grossPnl, currency)}` : undefined,
-        compareValue: compData ? formatPnL(compData.netPnl, currency) : undefined,
+        label: usePct ? 'Account Return' : 'Net P&L',
+        value: data
+          ? usePct
+            ? fmtSignedPct(data.accountBasis?.returnPct)
+            : formatPnL(data.netPnl, currency)
+          : '—',
+        subValue: data
+          ? usePct
+            ? `${formatPnL(data.netPnl, currency)} · Bal ${formatCurrency(data.accountBasis?.currentBalance, currency)}`
+            : data.totalFees > 0
+              ? `Gross ${formatPnL(data.grossPnl, currency)}`
+              : hasBalance
+                ? `${fmtSignedPct(data.accountBasis?.returnPct)} return`
+                : undefined
+          : undefined,
+        compareValue: compData
+          ? usePct && compData.accountBasis?.hasBalance
+            ? fmtSignedPct(compData.accountBasis.returnPct)
+            : formatPnL(compData.netPnl, currency)
+          : undefined,
         positive: data?.netPnl > 0,
         negative: data?.netPnl < 0,
       },
@@ -915,13 +984,29 @@ export default function DashboardPage() {
       },
       {
         label: 'Max Drawdown',
-        value: data ? `-${formatCurrency(data.maxDrawdown, currency)}` : '—',
-        subValue: data?.recoveryFactor != null ? `Recovery ${fmtN(data.recoveryFactor, 2)}×` : undefined,
-        compareValue: compData ? `-${formatCurrency(compData.maxDrawdown, currency)}` : undefined,
+        value: data
+          ? usePct
+            ? `-${fmtN(data.accountBasis?.maxDrawdownPct, 2)}%`
+            : `-${formatCurrency(data.maxDrawdown, currency)}`
+          : '—',
+        subValue: data
+          ? usePct
+            ? `-${formatCurrency(data.maxDrawdown, currency)}${data.recoveryFactor != null ? ` · Rec ${fmtN(data.recoveryFactor, 2)}×` : ''}`
+            : data.accountBasis?.hasBalance
+              ? `-${fmtN(data.accountBasis.maxDrawdownPct, 2)}%${data.recoveryFactor != null ? ` · Rec ${fmtN(data.recoveryFactor, 2)}×` : ''}`
+              : data.recoveryFactor != null
+                ? `Recovery ${fmtN(data.recoveryFactor, 2)}×`
+                : undefined
+          : undefined,
+        compareValue: compData
+          ? usePct && compData.accountBasis?.hasBalance
+            ? `-${fmtN(compData.accountBasis.maxDrawdownPct, 2)}%`
+            : `-${formatCurrency(compData.maxDrawdown, currency)}`
+          : undefined,
         negative: (data?.maxDrawdown || 0) > 0,
       },
     ];
-  }, [data, compData, currency]);
+  }, [data, compData, currency, usePct, hasBalance]);
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
@@ -934,15 +1019,49 @@ export default function DashboardPage() {
           <p className="text-sm text-[var(--color-text-muted)]">Your trading performance at a glance</p>
         </div>
 
-        <button
-          onClick={() => setCompareMode((m) => !m)}
-          className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors
-            ${compareMode
-              ? 'border-purple-500 bg-purple-500/10 text-purple-400'
-              : 'border-[var(--color-border)] bg-[var(--color-surface-100)] text-[var(--color-text-secondary)] hover:border-[var(--color-brand)]'}`}
-        >
-          <GitCompare size={14} /> Compare Period
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Currency vs % display toggle */}
+          <div
+            className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-100)] p-0.5 text-xs"
+            title={hasBalance ? 'Switch between currency and % of starting balance' : 'Set a starting balance in Settings → Accounts to unlock % view'}
+          >
+            <button
+              type="button"
+              onClick={() => setDisplayUnit('currency')}
+              className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                !usePct
+                  ? 'bg-[var(--color-brand)] text-white'
+                  : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
+              }`}
+            >
+              {currency}
+            </button>
+            <button
+              type="button"
+              disabled={!hasBalance}
+              onClick={() => setDisplayUnit('percent')}
+              className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                usePct
+                  ? 'bg-[var(--color-brand)] text-white'
+                  : !hasBalance
+                    ? 'opacity-40 cursor-not-allowed text-[var(--color-text-muted)]'
+                    : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
+              }`}
+            >
+              %
+            </button>
+          </div>
+
+          <button
+            onClick={() => setCompareMode((m) => !m)}
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors
+              ${compareMode
+                ? 'border-purple-500 bg-purple-500/10 text-purple-400'
+                : 'border-[var(--color-border)] bg-[var(--color-surface-100)] text-[var(--color-text-secondary)] hover:border-[var(--color-brand)]'}`}
+          >
+            <GitCompare size={14} /> Compare Period
+          </button>
+        </div>
       </div>
 
       {/* ── Filter bar ── */}
@@ -1126,7 +1245,7 @@ export default function DashboardPage() {
                   tick={{ fontSize: 10, fill: colors.text }}
                   tickLine={false}
                   axisLine={false}
-                  tickFormatter={(v) => fmtN(v, 0)}
+                  tickFormatter={(v) => (usePct ? `${fmtN(v, 1)}%` : fmtN(v, 0))}
                   width={56}
                 />
                 <ReferenceLine y={0} stroke={colors.text} strokeDasharray="4 2" opacity={0.5} />
@@ -1146,8 +1265,8 @@ export default function DashboardPage() {
                         </p>
                         {payload.map((p, i) => (
                           <p key={i} className="font-num font-medium" style={{ color: p.color }}>
-                            {p.name}: {formatPnL(p.value, currency)}
-                            {p.dataKey === 'compPnl' && row.compDate ? ` (${row.compDate})` : ''}
+                            {p.name}: {usePct ? fmtSignedPct(p.value) : formatPnL(p.value, currency)}
+                            {(p.dataKey === 'compPnl' || p.dataKey === 'compPct') && row.compDate ? ` (${row.compDate})` : ''}
                           </p>
                         ))}
                       </div>
@@ -1156,8 +1275,8 @@ export default function DashboardPage() {
                 />
                 <Area
                   type="linear"
-                  dataKey="cumulativePnl"
-                  name="Actual Equity"
+                  dataKey={usePct ? 'cumulativePct' : 'cumulativePnl'}
+                  name={usePct ? 'Actual Return %' : 'Actual Equity'}
                   stroke={colors.brand}
                   fill="url(#gainGrad)"
                   strokeWidth={2}
@@ -1167,8 +1286,8 @@ export default function DashboardPage() {
                 {hasMistakes && showMistakeFree && (
                   <Area
                     type="linear"
-                    dataKey="mistakeFreePnl"
-                    name="Mistake-Free"
+                    dataKey={usePct ? 'mistakeFreePct' : 'mistakeFreePnl'}
+                    name={usePct ? 'Mistake-Free %' : 'Mistake-Free'}
                     stroke={colors.cyan}
                     fill="none"
                     strokeWidth={2}
@@ -1179,8 +1298,8 @@ export default function DashboardPage() {
                 {isComparingCurves && (
                   <Area
                     type="linear"
-                    dataKey="compPnl"
-                    name="Comparison"
+                    dataKey={usePct ? 'compPct' : 'compPnl'}
+                    name={usePct ? 'Comparison %' : 'Comparison'}
                     stroke={colors.brand2}
                     fill="url(#compGrad)"
                     strokeWidth={2}
@@ -1219,6 +1338,21 @@ export default function DashboardPage() {
             </ResponsiveContainer>
           </ChartCard>
         </div>
+      </div>
+
+      {/* ── Phase 2 Intelligence Row: Tradiary Score + Rolling Trend ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <TradiaryScoreCard
+          scoreData={data?.tradiaryScore}
+          colors={colors}
+          isLoading={isLoading}
+        />
+        <RollingTrendCard
+          tradeSequence={data?.tradeSequence}
+          colors={colors}
+          isLoading={isLoading}
+          currency={currency}
+        />
       </div>
 
       {/* ── Execution & Edge Row: Long/Short + Hold Time/Fees + Overtrading ── */}
@@ -1277,6 +1411,24 @@ export default function DashboardPage() {
           </ResponsiveContainer>
         </ChartCard>
       </div>
+
+      {/* ── Phase 2: Day × Hour P&L Heatmap ── */}
+      <DayHourHeatmapCard
+        cells={data?.dayHourHeatmap}
+        timezone={data?.timezone || timezone}
+        isLoading={isLoading}
+        currency={currency}
+      />
+
+      {/* ── Phase 2: Automated MFE / MAE Trade Efficiency ── */}
+      <TradeEfficiencyCard
+        excursionStats={data?.excursionStats}
+        colors={colors}
+        isLoading={isLoading}
+        currency={currency}
+        syncing={syncingExcursions}
+        onSync={handleSyncExcursions}
+      />
 
       {/* ── Expanded Breakdown Row ── */}
       <div className="card">
@@ -1396,7 +1548,7 @@ export default function DashboardPage() {
 
         {/* Drawdown chart (linear — no spline distortion) */}
         <ChartCard
-          title="Drawdown (Underwater)"
+          title={usePct ? 'Drawdown % (Underwater)' : 'Drawdown (Underwater)'}
           isLoading={isLoading}
           isEmpty={!data?.drawdownCurve?.length}
           emptyMsg="No drawdown data yet"
@@ -1411,12 +1563,32 @@ export default function DashboardPage() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke={colors.grid} />
               <XAxis dataKey="date" tick={{ fontSize: 9, fill: colors.text }} tickLine={false} axisLine={false} minTickGap={40} />
-              <YAxis tick={{ fontSize: 10, fill: colors.text }} tickLine={false} axisLine={false} tickFormatter={(v) => fmtN(v, 0)} width={50} />
+              <YAxis
+                tick={{ fontSize: 10, fill: colors.text }}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(v) => (usePct ? `${fmtN(v, 1)}%` : fmtN(v, 0))}
+                width={50}
+              />
               <ReferenceLine y={0} stroke={colors.text} opacity={0.3} />
-              <Tooltip content={<ChartTooltip colors={colors} currency={currency} />} />
+              <Tooltip
+                content={({ active, payload, label }) =>
+                  active && payload?.length ? (
+                    <div
+                      className="rounded-lg border px-3 py-2 text-xs shadow-xl space-y-0.5"
+                      style={{ background: colors.tooltip, borderColor: colors.tooltipBdr }}
+                    >
+                      <p className="font-semibold" style={{ color: colors.text }}>{label}</p>
+                      <p className="font-num font-medium" style={{ color: colors.loss }}>
+                        Drawdown: {usePct ? fmtSignedPct(payload[0].value) : formatPnL(payload[0].value, currency)}
+                      </p>
+                    </div>
+                  ) : null
+                }
+              />
               <Area
                 type="linear"
-                dataKey="drawdown"
+                dataKey={usePct ? 'drawdownPct' : 'drawdown'}
                 name="Drawdown"
                 stroke={colors.loss}
                 fill="url(#ddGrad)"
