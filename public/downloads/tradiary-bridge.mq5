@@ -1,9 +1,10 @@
 //+------------------------------------------------------------------+
 //| tradiary-bridge.mq5                                              |
-//| Tradiary MetaTrader 5 Bridge EA  v1.5                           |
+//| Tradiary MetaTrader 5 Bridge EA  v1.6                           |
 //|                                                                  |
-//| Automatically pushes trade open/close events to your Tradiary    |
-//| journal via WebRequest.                                          |
+//| Automatically pushes trade open/close/modify events to your      |
+//| Tradiary journal via WebRequest, converting broker server time   |
+//| to true UTC for accurate Trade Replay & session analytics.       |
 //|                                                                  |
 //| SETUP REQUIRED — the EA will silently fail (error 4060) unless   |
 //| you complete these steps:                                        |
@@ -16,8 +17,8 @@
 //|     Tradiary → Settings → Integrations.                          |
 //+------------------------------------------------------------------+
 #property copyright "Tradiary"
-#property link      "https://tradairy.vercel.app/"
-#property version   "1.50"
+#property link      "https://tradiary.xyz/"
+#property version   "1.60"
 #property strict
 
 //--- Inputs
@@ -43,9 +44,52 @@ input int InpHistorySyncDays = 7;
 //    Increase to 30–60 if your broker's server is slow or you are on a VPS.
 input int InpHistorySyncDelaySec = 20;
 
-//--- Runtime state — history sync
-bool g_syncDone          = false;  // set to true once sync has run
-int  g_startupTicksLeft  = 0;      // counts down in OnTimer before sync fires
+//--- Broker server UTC offset override (hours).
+//    Leave at 99 to auto-detect from (TimeCurrent() - TimeGMT()).
+//    Set explicitly (e.g. 2 or 3 for UTC+2 / UTC+3) if you start the EA
+//    over the weekend when broker quotes are paused.
+input int InpBrokerUtcOffsetHours = 99;
+
+//--- Runtime state — history sync & broker UTC offset
+bool g_syncDone            = false;  // set to true once sync has run
+int  g_startupTicksLeft    = 0;      // counts down in OnTimer before sync fires
+long g_brokerUtcOffsetSec  = 0;      // broker server time minus UTC (seconds)
+
+//+------------------------------------------------------------------+
+//| RefreshBrokerUtcOffset — detect broker timezone offset in secs   |
+//+------------------------------------------------------------------+
+void RefreshBrokerUtcOffset()
+{
+   if(InpBrokerUtcOffsetHours != 99)
+   {
+      g_brokerUtcOffsetSec = (long)InpBrokerUtcOffsetHours * 3600;
+      return;
+   }
+
+   // During live market hours, TimeCurrent() - TimeGMT() equals the broker
+   // server's UTC offset (typically +7200 for UTC+2 or +10800 for UTC+3).
+   // Round to the nearest 15 minutes (900 s) to remove quote-tick latency.
+   // Ignore values outside [-12h, +14h] (happens on weekends when quotes pause).
+   long rawDiff = (long)(TimeCurrent() - TimeGMT());
+   if(MathAbs(rawDiff) <= 14 * 3600)
+   {
+      g_brokerUtcOffsetSec = (long)(MathRound((double)rawDiff / 900.0) * 900.0);
+   }
+}
+
+//+------------------------------------------------------------------+
+//| BrokerToUtcIso — convert broker server datetime to ISO-8601 UTC  |
+//+------------------------------------------------------------------+
+string BrokerToUtcIso(datetime serverTime)
+{
+   RefreshBrokerUtcOffset();
+   datetime utcTime = (datetime)((long)serverTime - g_brokerUtcOffsetSec);
+   string timeStr = TimeToString(utcTime, TIME_DATE | TIME_SECONDS);
+   // Convert MT5 "YYYY.MM.DD HH:MM:SS" → ISO 8601 UTC "YYYY-MM-DDTHH:MM:SSZ"
+   StringReplace(timeStr, ".", "-");
+   StringReplace(timeStr, " ", "T");
+   return timeStr + "Z";
+}
 
 //+------------------------------------------------------------------+
 //| OnInit                                                           |
@@ -71,7 +115,11 @@ int OnInit()
    g_syncDone         = false;
    g_startupTicksLeft = MathMax(1, (int)MathCeil((double)InpHistorySyncDelaySec / 2.0));
 
-   Print("Tradiary Bridge v1.5: started. Webhook URL: ", InpApiUrl);
+   RefreshBrokerUtcOffset();
+   double offsetHrs = (double)g_brokerUtcOffsetSec / 3600.0;
+   Print("Tradiary Bridge v1.6: started. Webhook URL: ", InpApiUrl);
+   Print("Tradiary Bridge: broker UTC offset = UTC", (offsetHrs >= 0 ? "+" : ""),
+         DoubleToString(offsetHrs, 2), " (", g_brokerUtcOffsetSec, " s).");
    Print("Tradiary Bridge: history sync scheduled in ~", InpHistorySyncDelaySec, " s (",
          g_startupTicksLeft, " timer ticks).");
 
@@ -397,16 +445,8 @@ string BuildJson(string eventStr,
                  datetime closeTime,
                  long   entry)
 {
-   string timeStr      = TimeToString(openTime,  TIME_DATE | TIME_SECONDS);
-   string closeTimeStr = TimeToString(closeTime, TIME_DATE | TIME_SECONDS);
-
-   // Convert MT5 time format "YYYY.MM.DD HH:MM:SS" → ISO 8601
-   StringReplace(timeStr,      ".", "-");
-   StringReplace(closeTimeStr, ".", "-");
-   StringReplace(timeStr,      " ", "T");
-   StringReplace(closeTimeStr, " ", "T");
-   timeStr      += "Z";
-   closeTimeStr += "Z";
+   string timeStr      = BrokerToUtcIso(openTime);
+   string closeTimeStr = BrokerToUtcIso(closeTime);
 
    // Symbol digits — use for price/SL/TP precision
    int dig = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
@@ -446,10 +486,7 @@ string BuildModifyJson(string ticket,
                        string symbol,
                        datetime modTime)
 {
-   string timeStr = TimeToString(modTime, TIME_DATE | TIME_SECONDS);
-   StringReplace(timeStr, ".", "-");
-   StringReplace(timeStr, " ", "T");
-   timeStr += "Z";
+   string timeStr = BrokerToUtcIso(modTime);
 
    int dig = (int)SymbolInfoInteger(symbol, SYMBOL_DIGITS);
    if(dig <= 0) dig = _Digits;
