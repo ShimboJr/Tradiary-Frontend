@@ -10,20 +10,14 @@ import { useDispatch, useSelector } from 'react-redux';
 import {
   ArrowRight,
   BarChart2,
-  BookOpen,
-  CalendarDays,
   BookMarked,
-  Calculator,
   CheckCircle2,
-  TrendingUp,
-  TrendingDown,
   Shield,
   Zap,
   Menu,
   X,
   Sun,
   Moon,
-  ChevronDown,
   LayoutDashboard,
   Plug2,
   Download,
@@ -31,17 +25,24 @@ import {
   RefreshCw,
   Lock,
   Film,
-  Play,
-  Pause,
-  SkipBack,
-  SkipForward,
-  SlidersHorizontal,
   Target,
+  Award,
+  Crosshair,
+  Grid3X3,
+  Mail,
+  Clock,
+  Layers,
+  Maximize2,
 } from 'lucide-react';
 import { toggleTheme, setTheme, selectTheme } from '@/features/ui/uiSlice';
 import { selectCurrentUser, selectBootstrapped, refreshSession } from '@/features/auth/authSlice';
 import Logo from '@/components/ui/Logo';
 import Button from '@/components/ui/Button';
+import {
+  HeroDashboardPreview,
+  AnalyticsShowcaseSection,
+  InteractiveReplayPreview,
+} from '@/components/landing/LandingShowcases';
 
 // ── Social links ─────────────────────────────────────────────────────────────
 const SOCIAL_LINKS = [
@@ -87,68 +88,63 @@ const SOCIAL_LINKS = [
   },
 ];
 
-// ── Mini equity curve SVG ─────────────────────────────────────────────────────
-const CURVE = [12, 20, 16, 32, 28, 45, 38, 55, 48, 65, 58, 78, 70, 88, 82, 96];
-function buildCurve(pts, w = 360, h = 100) {
-  const sx = w / (pts.length - 1);
-  const max = Math.max(...pts);
-  const coords = pts.map((y, i) => [+(i * sx).toFixed(1), +(h - (y / max) * (h - 8)).toFixed(1)]);
-  const line = coords.map(([x, y], i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ');
-  const last = coords[coords.length - 1];
-  const area = `${line} L${last[0]},${h} L0,${h} Z`;
-  return { line, area, pts: coords };
-}
-const { line: CURVE_LINE, area: CURVE_AREA, pts: CURVE_PTS } = buildCurve(CURVE);
-
 // ── Feature cards ─────────────────────────────────────────────────────────────
 const FEATURES = [
   {
-    icon: BookOpen,
-    title: 'Frictionless Trade Logging',
-    desc: 'Log entries and exits in seconds. Add screenshots, emotion tags, mistake tags, and post-trade notes. Every detail captured, nothing forgotten.',
-    badge: 'Core',
-  },
-  {
-    icon: BarChart2,
-    title: 'Deep Analytics Dashboard',
-    desc: 'Win rate, profit factor, expectancy, average winner/loser, and max drawdown — the metrics that matter, visualised on an equity curve.',
-    badge: 'Analytics',
-  },
-  {
-    icon: BookMarked,
-    title: 'Playbooks',
-    desc: 'Document your setups and strategies. Link trades to playbooks to see which edge works and what needs refining over time.',
-    badge: 'Strategy',
-  },
-  {
-    icon: CalendarDays,
-    title: 'Calendar P&L View',
-    desc: 'See every trading day colour-coded by daily P&L. Instantly spot overtrading, losing streaks, and your best sessions.',
-    badge: 'Insights',
-  },
-  {
-    icon: Calculator,
-    title: 'Risk Calculator',
-    desc: 'Position-size any trade in seconds. Enter your account size, risk %, and stop distance — get exact share/contract size back.',
-    badge: 'Tools',
-  },
-  {
-    icon: Film,
-    title: 'Trade Replay',
-    desc: 'Replay any closed trade on a real candlestick chart. Watch price action unfold candle-by-candle with SL/TP lines, entry & exit markers, and full playback controls.',
+    icon: Award,
+    title: 'Tradiary Score & Rolling Edge',
+    desc: 'A 0–100 composite score across 6 axes (Win Rate, Profit Factor, Payoff, Recovery, Consistency, Discipline) plus 5T/10T/20T rolling trends.',
     badge: 'New ✨',
     highlight: true,
   },
   {
+    icon: Crosshair,
+    title: 'Automated MFE / MAE Efficiency',
+    desc: 'Scans historical candles on every closed trade to measure peak profit captured, heat survived by winners, and optimal stop-loss distance.',
+    badge: 'New ✨',
+    highlight: true,
+  },
+  {
+    icon: Film,
+    title: 'Pro Trade Replay',
+    desc: 'Replay any trade candle-by-candle with a live floating P&L & MFE/MAE HUD, SL/TP/Entry lines, Volume, EMA 9/20, basis alignment, and hotkeys.',
+    badge: 'Upgraded',
+    highlight: true,
+  },
+  {
+    icon: Grid3X3,
+    title: 'Day × Hour Heatmap & Sessions',
+    desc: 'Discover your most profitable trading hours in your local timezone plus Asian, London, Overlap, and New York session breakdowns.',
+    badge: 'Analytics',
+  },
+  {
+    icon: Layers,
+    title: 'Overtrading, Bias & Mistake Cost',
+    desc: 'Overlay a Mistake-Free equity curve, compare Long vs. Short, track 1st vs. 4th+ trade of the day, hold-time asymmetry, and fee drag.',
+    badge: 'Edge',
+  },
+  {
     icon: Plug2,
-    title: 'MetaTrader 5 Auto-Sync',
-    desc: 'Attach our free EA to any chart and every trade — entry, exit, SL/TP, and P&L — is logged in Tradiary automatically. Zero manual entry.',
+    title: 'MetaTrader 5 Auto-Sync (v1.6)',
+    desc: 'Attach our free EA to any chart for real-time deal capture, auto UTC timezone sync, history replay, and offline SL/TP orphan recovery.',
     badge: 'MT5',
+  },
+  {
+    icon: BookMarked,
+    title: 'Playbooks, Emotions & Grades',
+    desc: 'Document strategy rules with discipline scoring, filter analytics by Playbook, and correlate P&L with emotion tags and A–F execution grades.',
+    badge: 'Strategy',
+  },
+  {
+    icon: Mail,
+    title: 'Sunday Weekly Digest',
+    desc: 'Automated Sunday 08:00 UTC performance recaps delivered both in-app and via email — keeping you accountable every single week.',
+    badge: 'Digest',
   },
   {
     icon: Shield,
     title: 'Completely Free. Always.',
-    desc: 'Tradiary is a passion project built to make disciplined trading accessible to everyone, globally. No subscription, no credit card, no catch.',
+    desc: 'Built to make institutional-grade journaling accessible to every trader globally. Unlimited trades, PDF reports, CSV/JSON export — $0 forever.',
     badge: 'Free',
   },
 ];
@@ -184,8 +180,8 @@ const MT_STEPS = [
 // ── Stat strip ────────────────────────────────────────────────────────────────
 const STATS = [
   { value: '100%', label: 'Free, always' },
-  { value: '∞',   label: 'Trades logged' },
-  { value: '12+',  label: 'Analytics metrics' },
+  { value: '25+',  label: 'Pro analytics metrics' },
+  { value: '6',    label: 'Replay timeframes' },
   { value: '0',    label: 'Credit cards needed' },
 ];
 
@@ -275,8 +271,16 @@ const LandingPage = () => {
           </Link>
 
           {/* Desktop nav links */}
-          <div className="hidden md:flex items-center gap-6 text-sm text-[var(--text-muted)]">
+          <div className="hidden md:flex items-center gap-5 text-sm text-[var(--text-muted)]">
             <a href="#features" className="hover:text-[var(--text)] transition-colors">Features</a>
+            <a
+              href="#analytics"
+              className="flex items-center gap-1.5 rounded-full border border-[var(--brand-indigo)]/30 bg-[var(--brand-indigo-subtle)] px-3 py-1 text-xs font-semibold transition-colors hover:border-[var(--brand-indigo)]/60"
+              style={{ color: 'var(--brand-indigo)' }}
+            >
+              <Award size={11} />
+              Analytics
+            </a>
             <a
               href="#trade-replay"
               className="flex items-center gap-1.5 rounded-full border border-[var(--brand-indigo)]/30 bg-[var(--brand-indigo-subtle)] px-3 py-1 text-xs font-semibold transition-colors hover:border-[var(--brand-indigo)]/60"
@@ -291,9 +295,8 @@ const LandingPage = () => {
               style={{ color: 'var(--brand-cyan)' }}
             >
               <Plug2 size={11} />
-              MT5 Integration
+              MT5
             </a>
-            <a href="#how-it-works" className="hover:text-[var(--text)] transition-colors">How it works</a>
             <a href="#free" className="hover:text-[var(--text)] transition-colors">Pricing</a>
             {user && (
               <Link
@@ -354,6 +357,9 @@ const LandingPage = () => {
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 space-y-2 animate-fade-in">
             <a href="#features" onClick={() => setMobileMenuOpen(false)} className="block py-2 text-sm text-[var(--text-muted)] hover:text-[var(--text)]">Features</a>
+            <a href="#analytics" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-1.5 py-2 text-sm font-semibold" style={{ color: 'var(--brand-indigo)' }}>
+              <Award size={13} /> Pro Analytics
+            </a>
             <a href="#trade-replay" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-1.5 py-2 text-sm font-semibold" style={{ color: 'var(--brand-indigo)' }}>
               <Film size={13} /> Trade Replay
             </a>
@@ -436,64 +442,12 @@ const LandingPage = () => {
           ))}
         </div>
 
-        {/* Hero dashboard illustration */}
-        <div className="mt-20 relative mx-auto max-w-3xl">
-          {/* Glow under the card */}
-          <div aria-hidden="true" className="absolute -bottom-8 left-1/2 -translate-x-1/2 h-20 w-3/4 bg-[var(--brand-indigo)] opacity-20 blur-3xl rounded-full" />
-
-          <div className="relative rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_24px_64px_rgba(0,0,0,0.4)] overflow-hidden">
-            {/* Mock topbar */}
-            <div className="flex items-center gap-1.5 border-b border-[var(--border)] bg-[var(--surface-raised)] px-4 py-3">
-              <div className="h-2.5 w-2.5 rounded-full bg-[var(--loss)]" />
-              <div className="h-2.5 w-2.5 rounded-full bg-[var(--warning)]" />
-              <div className="h-2.5 w-2.5 rounded-full bg-[var(--gain)]" />
-              <span className="ml-3 text-xs text-[var(--text-muted)]">tradiary.xyz/app/dashboard</span>
-            </div>
-
-            {/* Mock dashboard content */}
-            <div className="p-4 sm:p-6">
-              {/* Stat cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-                {[
-                  { label: 'Net P&L', value: '+$5,840', gain: true },
-                  { label: 'Win Rate', value: '64%', neutral: true },
-                  { label: 'Profit Factor', value: '2.1', neutral: true },
-                  { label: 'Max Drawdown', value: '-8.2%', loss: true },
-                ].map(({ label, value, gain, loss }) => (
-                  <div key={label} className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3">
-                    <p className="text-[10px] text-[var(--text-muted)] mb-1">{label}</p>
-                    <p className={`text-base font-bold font-mono ${gain ? 'text-[var(--gain-text)]' : loss ? 'text-[var(--loss-text)]' : 'text-[var(--text)]'}`}>
-                      {value}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Equity curve */}
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <p className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Equity Curve</p>
-                  <span className="text-xs text-[var(--gain-text)] font-medium">↑ All time</span>
-                </div>
-                <svg viewBox="0 0 360 100" className="w-full" role="img" aria-label="Sample equity curve">
-                  <defs>
-                    <linearGradient id="hero-fill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--gain)" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="var(--gain)" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  <path d={CURVE_AREA} fill="url(#hero-fill)" />
-                  <path d={CURVE_LINE} fill="none" stroke="var(--gain)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                  {/* Last point dot */}
-                  {CURVE_PTS.length > 0 && (
-                    <circle cx={CURVE_PTS[CURVE_PTS.length - 1][0]} cy={CURVE_PTS[CURVE_PTS.length - 1][1]} r="4" fill="var(--gain)" />
-                  )}
-                </svg>
-              </div>
-            </div>
-          </div>
-        </div>
+        {/* Hero interactive dashboard preview */}
+        <HeroDashboardPreview />
       </section>
+
+      {/* ══════════════════════════════════════ PRO ANALYTICS STUDIO ═══════ */}
+      <AnalyticsShowcaseSection />
 
       {/* ═════════════════════════════════════════════════ FEATURES ════════ */}
       <section id="features" className="px-4 py-24 sm:px-6">
@@ -577,7 +531,7 @@ const LandingPage = () => {
                   </div>
                   <div>
                     <p className="text-xs font-bold uppercase tracking-widest" style={{ color: 'var(--brand-cyan)' }}>Tradiary Bridge EA</p>
-                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Expert Advisor v1.2 · Free forever · .mq5</p>
+                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Expert Advisor v1.6 · Auto-UTC · Free forever · .mq5</p>
                   </div>
                 </div>
 
@@ -593,10 +547,10 @@ const LandingPage = () => {
                 {/* Feature pills */}
                 <div className="flex flex-wrap gap-2 mb-8">
                   {[
-                    { icon: RefreshCw, label: 'Real-time sync' },
-                    { icon: Activity,  label: 'SL & TP captured' },
-                    { icon: Lock,      label: 'Token-secured webhook' },
-                    { icon: Zap,       label: 'Instant & Limit orders' },
+                    { icon: RefreshCw, label: 'Real-time + history sync' },
+                    { icon: Clock,     label: 'Auto UTC timezone sync' },
+                    { icon: Activity,  label: 'SL & TP + offline recovery' },
+                    { icon: Lock,      label: 'SHA-256 token security' },
                   ].map(({ icon: PillIcon, label }) => (
                     <span key={label}
                       className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium"
@@ -852,10 +806,10 @@ const LandingPage = () => {
                 {/* Feature pills */}
                 <div className="flex flex-wrap gap-2 mb-8">
                   {[
-                    { icon: SlidersHorizontal, label: '6 timeframes (1m → 1d)' },
-                    { icon: Target,            label: 'SL & TP price lines' },
-                    { icon: Play,              label: 'Playback + scrubber' },
-                    { icon: Activity,          label: 'Entry & exit markers' },
+                    { icon: Activity,          label: 'Live P&L + MFE/MAE HUD' },
+                    { icon: Target,            label: 'Basis-aligned SL / TP lines' },
+                    { icon: BarChart2,         label: 'Volume + EMA 9/20 overlays' },
+                    { icon: Maximize2,         label: 'Fullscreen + keyboard hotkeys' },
                   ].map(({ icon: PillIcon, label }) => (
                     <span key={label}
                       className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium"
@@ -890,152 +844,8 @@ const LandingPage = () => {
                 </div>
               </div>
 
-              {/* ── Right: animated mock replay UI ── */}
-              <div className="relative flex flex-col justify-start p-6 sm:p-8 border-t lg:border-t-0 lg:border-l gap-3"
-                   style={{ borderColor: 'rgba(99,102,241,0.18)', background: 'linear-gradient(135deg, rgba(99,102,241,0.04), rgba(139,92,246,0.04))' }}>
-
-                {/* Mock topbar */}
-                <div className="flex items-center justify-between mb-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>XAUUSD · 5m</span>
-                    <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-semibold" style={{ background: 'rgba(99,102,241,0.15)', color: 'var(--brand-indigo)' }}>
-                      <span className="h-1 w-1 rounded-full" style={{ background: 'var(--brand-indigo)', animation: 'pulse-dot 1.5s ease-in-out infinite' }} />
-                      REPLAY
-                    </span>
-                  </div>
-                  {/* Timeframe bar mock */}
-                  <div className="flex items-center gap-0.5">
-                    {['1m','5m','15m','1h','1d'].map((tf, i) => (
-                      <span key={tf}
-                        className="px-2 py-0.5 rounded text-[9px] font-semibold transition-all"
-                        style={{
-                          background: i === 1 ? 'var(--brand-indigo)' : 'transparent',
-                          color: i === 1 ? '#fff' : 'var(--text-muted)',
-                          opacity: i === 0 ? 0.4 : 1,
-                        }}
-                      >{tf}</span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Mock candlestick chart */}
-                <div className="rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-                  <svg viewBox="0 0 380 200" className="w-full" role="img" aria-label="Trade replay candlestick chart preview">
-                    {/* Grid lines */}
-                    {[40,80,120,160].map(y => (
-                      <line key={y} x1="0" y1={y} x2="380" y2={y} stroke="var(--border)" strokeWidth="0.5" strokeDasharray="2 4" opacity="0.6"/>
-                    ))}
-                    {/* SL line (red dashed) */}
-                    <line x1="0" y1="158" x2="380" y2="158" stroke="#EF4444" strokeWidth="1" strokeDasharray="4 3" opacity="0.8"/>
-                    <rect x="340" y="151" width="38" height="12" rx="2" fill="#EF444422"/>
-                    <text x="344" y="160" fill="#EF4444" fontSize="7" fontFamily="monospace">SL</text>
-                    {/* TP line (green dashed) */}
-                    <line x1="0" y1="38" x2="380" y2="38" stroke="#22C55E" strokeWidth="1" strokeDasharray="4 3" opacity="0.8"/>
-                    <rect x="340" y="31" width="38" height="12" rx="2" fill="#22C55E22"/>
-                    <text x="344" y="40" fill="#22C55E" fontSize="7" fontFamily="monospace">TP</text>
-                    {/* Candles - before entry (dimmed/revealed) */}
-                    {[
-                      [14,105,85,115,78],[28,115,90,118,84],[42,110,88,113,82],
-                      [56,120,92,122,88],[70,115,95,118,90],[84,118,100,121,94],
-                      [98,112,98,115,92],[112,108,105,112,100],[126,118,104,120,100],
-                      [140,114,108,117,103],[154,120,110,123,106],[168,116,112,119,108],
-                    ].map(([x, open, close, high, low], i) => {
-                      const isGreen = close > open;
-                      const color = isGreen ? '#22C55E' : '#EF4444';
-                      const bodyTop = Math.min(open, close);
-                      const bodyH = Math.abs(open - close) || 1;
-                      return (
-                        <g key={x} style={{ opacity: i < 9 ? 0.55 : 1 }}>
-                          <line x1={x+7} y1={high} x2={x+7} y2={low} stroke={color} strokeWidth="1"/>
-                          <rect x={x+1} y={bodyTop} width="12" height={bodyH} rx="1" fill={color} opacity="0.9"/>
-                        </g>
-                      );
-                    })}
-                    {/* Entry arrow marker */}
-                    <polygon points="182,133 188,125 194,133" fill="#6366F1" opacity="0.95"/>
-                    <text x="170" y="143" fill="#6366F1" fontSize="7" fontFamily="monospace">Entry</text>
-                    {/* Candles - after entry (revealed, vibrant) */}
-                    {[
-                      [182,112,118,120,108],[196,118,115,122,112],[210,115,120,123,112],
-                      [224,120,126,128,117],[238,126,122,129,119],[252,122,128,131,118],
-                      [266,128,124,133,121],[280,124,130,135,120],[294,130,127,136,124],
-                    ].map(([x, open, close, high, low], i) => {
-                      const isGreen = close > open;
-                      const color = isGreen ? '#22C55E' : '#EF4444';
-                      const bodyTop = Math.min(open, close);
-                      const bodyH = Math.abs(open - close) || 1;
-                      return (
-                        <g key={x}>
-                          <line x1={x+7} y1={high} x2={x+7} y2={low} stroke={color} strokeWidth="1"/>
-                          <rect x={x+1} y={bodyTop} width="12" height={bodyH} rx="1" fill={color} opacity="0.95"/>
-                        </g>
-                      );
-                    })}
-                    {/* Exit arrow marker */}
-                    <polygon points="296,118 302,126 308,118" fill="#22D3EE" opacity="0.95"/>
-                    <text x="284" y="115" fill="#22D3EE" fontSize="7" fontFamily="monospace">Exit</text>
-                    {/* Unrevealed candles (greyed out / future) */}
-                    {[
-                      [310,127,124,130,121],[324,124,121,127,118],[338,121,118,124,115],[352,118,115,121,112]
-                    ].map(([x, open, close, high, low]) => (
-                      <g key={x} opacity="0.18">
-                        <line x1={x+7} y1={high} x2={x+7} y2={low} stroke="var(--text-muted)" strokeWidth="1"/>
-                        <rect x={x+1} y={Math.min(open,close)} width="12" height={Math.abs(open-close)||1} rx="1" fill="var(--text-muted)"/>
-                      </g>
-                    ))}
-                    {/* Vertical entry line */}
-                    <line x1="188" y1="0" x2="188" y2="200" stroke="#6366F1" strokeWidth="0.75" strokeDasharray="3 3" opacity="0.5"/>
-                    {/* Vertical exit line */}
-                    <line x1="302" y1="0" x2="302" y2="200" stroke="#22D3EE" strokeWidth="0.75" strokeDasharray="3 3" opacity="0.5"/>
-                    {/* P&L badge */}
-                    <rect x="196" y="56" width="54" height="18" rx="4" fill="#22C55E22" stroke="#22C55E" strokeWidth="0.75"/>
-                    <text x="223" y="68" fill="#22C55E" fontSize="8" fontFamily="monospace" textAnchor="middle">+$342.50</text>
-                    <line x1="188" y1="65" x2="198" y2="65" stroke="#22C55E" strokeWidth="0.75" opacity="0.6"/>
-                  </svg>
-                </div>
-
-                {/* Playback controls mock */}
-                <div className="rounded-xl border px-4 py-3 space-y-2" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-                  {/* Scrubber */}
-                  <div className="flex items-center gap-3">
-                    <span className="text-[10px] font-mono w-8 text-right" style={{ color: 'var(--text-muted)' }}>21</span>
-                    <div className="flex-1 relative h-1.5 rounded-full" style={{ background: 'var(--surface-200)' }}>
-                      <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: '55%', background: 'linear-gradient(90deg, var(--brand-indigo), #8B5CF6)' }} />
-                      <div className="absolute top-1/2 -translate-y-1/2 h-3 w-3 rounded-full border-2 border-white shadow" style={{ left: 'calc(55% - 6px)', background: 'var(--brand-indigo)' }} />
-                    </div>
-                    <span className="text-[10px] font-mono w-8" style={{ color: 'var(--text-muted)' }}>38</span>
-                  </div>
-                  {/* Buttons */}
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <div className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: 'var(--brand-indigo)' }}>
-                      <Pause size={11} /> Pause
-                    </div>
-                    {/* Speed buttons */}
-                    <div className="flex items-center rounded-lg border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
-                      {['0.5×','1×','2×','4×','8×'].map((s, i) => (
-                        <span key={s} className="px-2 py-1.5 text-[10px] font-medium"
-                              style={{ background: i === 1 ? 'var(--brand-indigo)' : 'transparent', color: i === 1 ? '#fff' : 'var(--text-muted)' }}>{s}</span>
-                      ))}
-                    </div>
-                    <div className="flex-1" />
-                    <div className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-medium" style={{ borderColor: 'var(--border)', color: '#6366F1' }}>
-                      <SkipBack size={10} /> Entry
-                    </div>
-                    <div className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[10px] font-medium" style={{ borderColor: 'var(--border)', color: '#22D3EE' }}>
-                      Exit <SkipForward size={10} />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Legend row */}
-                <div className="flex flex-wrap items-center gap-3 text-[9px]" style={{ color: 'var(--text-muted)' }}>
-                  <span className="flex items-center gap-1"><svg width="16" height="5"><line x1="0" y1="2.5" x2="16" y2="2.5" stroke="#EF4444" strokeWidth="1.5" strokeDasharray="3 2"/></svg> SL</span>
-                  <span className="flex items-center gap-1"><svg width="16" height="5"><line x1="0" y1="2.5" x2="16" y2="2.5" stroke="#22C55E" strokeWidth="1.5" strokeDasharray="3 2"/></svg> TP</span>
-                  <span className="flex items-center gap-1"><span style={{ color: '#6366F1', fontSize: 11 }}>▲</span> Entry</span>
-                  <span className="flex items-center gap-1"><span style={{ color: '#22D3EE', fontSize: 11 }}>▼</span> Exit</span>
-                  <span className="ml-auto">38 candles · XAUUSD</span>
-                </div>
-              </div>
+              {/* ── Right: actually playable interactive Trade Replay demo ── */}
+              <InteractiveReplayPreview />
             </div>
           </div>
 
@@ -1043,25 +853,25 @@ const LandingPage = () => {
           <div className="grid gap-5 sm:grid-cols-3">
             {[
               {
-                icon: Film,
-                title: 'Real market data',
-                desc: 'Tradiary fetches authentic OHLCV data from Yahoo Finance so your replay matches the actual market, not a simulation.',
+                icon: Activity,
+                title: 'Live Floating P&L & MFE/MAE HUD',
+                desc: 'Watch unrealized P&L, R-multiple, and running MFE/MAE evolve candle by candle — with zero exit spoilers until playback reaches your close.',
                 color: 'var(--brand-indigo)',
-                subtle: 'rgba(99,102,241,0.1)',
+                subtle: 'rgba(91,108,255,0.1)',
               },
               {
-                icon: SlidersHorizontal,
-                title: 'Six timeframes',
-                desc: 'Switch between 1m, 5m, 15m, 30m, 1h, and 1d. Grayed-out timeframes indicate data beyond Yahoo Finance\'s intraday window.',
-                color: '#8B5CF6',
-                subtle: 'rgba(139,92,246,0.1)',
+                icon: BarChart2,
+                title: 'Volume, EMA 9/20 & Basis Alignment',
+                desc: 'Overlay volume histograms and moving averages across 6 timeframes, with smart futures-vs-spot basis alignment for Gold & Silver.',
+                color: 'var(--brand-cyan)',
+                subtle: 'rgba(34,211,238,0.1)',
               },
               {
-                icon: Target,
-                title: 'Full trade context',
-                desc: '50 candles before entry and 20 after exit are loaded — so you see the setup, the trade, and the aftermath clearly.',
+                icon: Maximize2,
+                title: 'Keyboard Hotkeys & Fullscreen',
+                desc: 'Step bar-by-bar with ←/→, play/pause with Space, jump to Entry (E) or Exit (X), and expand fullscreen (F) for distraction-free tape review.',
                 color: 'var(--brand-indigo)',
-                subtle: 'rgba(99,102,241,0.1)',
+                subtle: 'rgba(91,108,255,0.1)',
               },
             ].map(({ icon: CalloutIcon, title, desc, color, subtle }) => (
               <div key={title}
@@ -1151,12 +961,12 @@ const LandingPage = () => {
 
           <div className="grid sm:grid-cols-2 gap-4 text-left mb-10">
             {[
-              ['Unlimited trade logging', 'No caps, ever'],
-              ['Full analytics dashboard', 'All metrics included'],
-              ['Playbooks & journal', 'Document your process'],
-              ['Cloud sync', 'Access anywhere'],
-              ['Screenshot uploads', 'Attach chart images'],
-              ['CSV/JSON data export', 'Your data, always yours'],
+              ['Tradiary Score & Rolling Trends', '6-axis radar + trailing 5T/10T/20T edge'],
+              ['Automated MFE / MAE Analysis', 'Profit capture & stop-loss efficiency'],
+              ['Pro Trade Replay', 'Live P&L HUD, SL/TP lines, Vol & EMAs'],
+              ['Day × Hour Heatmap & Sessions', 'Mistake-Free curve & overtrading stats'],
+              ['MetaTrader 5 Bridge EA (v1.6)', 'Auto-UTC sync + offline recovery'],
+              ['Weekly Sunday Digests', 'In-app + email recaps, PDF & CSV export'],
             ].map(([feature, sub]) => (
               <div key={feature} className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
                 <CheckCircle2 size={16} style={{ color: 'var(--brand-indigo)' }} className="shrink-0" />
